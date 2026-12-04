@@ -1,3 +1,6 @@
+## Gendustry 1.0.12
+- Fixed a crash when an Industrial Apiary with a Fertility Upgrade loses a queen that produces no drones
+
 ## Gendustry 1.0.11
 - Fixed a bug where adding a gene sample overwrote all existing genes in a genetic template
 
