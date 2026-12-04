@@ -214,7 +214,9 @@ public class IndustrialApiaryBlockEntity extends TileBase implements IBeeHousing
 			}
 		});
 
-		for (int i = 0; i < fertility; ++i) {
+		// The queen may be missing, unmated, or produce no drones, so never index past what was spawned
+		int count = Math.min(fertility, drones.size());
+		for (int i = 0; i < count; ++i) {
 			ItemStack stack = drones.get(i).createStack(BeeLifeStage.DRONE);
 			this.inventory.addProduct(stack, true);
 		}
