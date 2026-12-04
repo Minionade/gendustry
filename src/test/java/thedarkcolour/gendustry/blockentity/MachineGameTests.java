@@ -17,7 +17,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
 
 import forestry.api.IForestryApi;
+import forestry.api.apiculture.genetics.BeeLifeStage;
 import forestry.api.apiculture.genetics.IBee;
+import forestry.api.core.genetics.capability.IIndividualHandlerItem;
 import forestry.api.core.genetics.IMutation;
 import forestry.api.core.genetics.ISpeciesType;
 import forestry.api.core.genetics.alleles.IChromosome;
@@ -26,6 +28,7 @@ import forestry.core.platform.tile.TilePowered;
 
 import thedarkcolour.gendustry.Gendustry;
 import thedarkcolour.gendustry.block.GendustryMachineType;
+import thedarkcolour.gendustry.item.EliteGendustryUpgradeType;
 import thedarkcolour.gendustry.item.GendustryResourceType;
 import thedarkcolour.gendustry.item.GeneSampleItem;
 import thedarkcolour.gendustry.item.GeneticTemplateItem;
@@ -234,6 +237,33 @@ public class MachineGameTests {
 
 	@GameTest(template = "empty")
 	@PrefixGameTestTemplate(false)
+	public static void industrialApiaryFertilityWithNoQueenDoesNotCrash(GameTestHelper helper) {
+		IndustrialApiaryBlockEntity machine = place(helper, GendustryMachineType.INDUSTRIAL_APIARY, IndustrialApiaryBlockEntity.class);
+		addFertilityUpgrades(machine, 2);
+		// Queen slot is empty, so no extra drones can be spawned; this used to throw IndexOutOfBoundsException
+		machine.onQueenDeath();
+		require(countOutputDrones(machine) == 0, "Industrial apiary produced drones without a queen");
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	@PrefixGameTestTemplate(false)
+	public static void industrialApiaryFertilitySpawnsExtraDrones(GameTestHelper helper) {
+		IndustrialApiaryBlockEntity machine = place(helper, GendustryMachineType.INDUSTRIAL_APIARY, IndustrialApiaryBlockEntity.class);
+		ISpeciesType<?, ?> beeType = beeType();
+		var queen = beeType.getDefaultSpecies().createIndividual();
+		var drone = beeType.getDefaultSpecies().createIndividual();
+		queen.setMate(drone.getGenome());
+		machine.getBeeInventory().setQueen(queen.createStack(beeType.getTypeForMutation(2)));
+		addFertilityUpgrades(machine, 2);
+		machine.onQueenDeath();
+		int drones = countOutputDrones(machine);
+		require(drones == 2, "Expected 2 extra drones from Fertility Upgrade x2, got " + drones);
+		helper.succeed();
+	}
+
+	@GameTest(template = "empty")
+	@PrefixGameTestTemplate(false)
 	public static void customRecipeFormatsLoadAndPopulateCaches(GameTestHelper helper) {
 		List<RecipeHolder<MutagenRecipe>> mutagenRecipes = helper.getLevel().getRecipeManager().getAllRecipesFor(GRecipeTypes.MUTAGEN.type());
 		List<RecipeHolder<ProteinRecipe>> proteinRecipes = helper.getLevel().getRecipeManager().getAllRecipesFor(GRecipeTypes.PROTEIN.type());
@@ -265,6 +295,24 @@ public class MachineGameTests {
 		BlockEntity blockEntity = helper.getLevel().getBlockEntity(helper.absolutePos(MACHINE_POS));
 		require(expectedType.isInstance(blockEntity), "Wrong block entity for " + type);
 		return expectedType.cast(blockEntity);
+	}
+
+	private static void addFertilityUpgrades(IndustrialApiaryBlockEntity machine, int count) {
+		insert(machine.getItemHandler(null), IndustrialApiaryInventory.UPGRADE_SLOT_START,
+				new ItemStack(GItems.ELITE_UPGRADE.item(EliteGendustryUpgradeType.FERTILITY), count));
+		machine.setChanged();
+	}
+
+	private static int countOutputDrones(IndustrialApiaryBlockEntity machine) {
+		IItemHandler inventory = machine.getItemHandler(null);
+		int drones = 0;
+		for (int i = 0; i < IndustrialApiaryInventory.OUTPUT_SLOT_COUNT; i++) {
+			ItemStack stack = inventory.getStackInSlot(IndustrialApiaryInventory.OUTPUT_SLOT_START + i);
+			if (IIndividualHandlerItem.filter(stack, (individual, stage) -> stage == BeeLifeStage.DRONE)) {
+				drones += stack.getCount();
+			}
+		}
+		return drones;
 	}
 
 	private static boolean matchesBlockEntity(GendustryMachineType type, BlockEntity blockEntity) {
